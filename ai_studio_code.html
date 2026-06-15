@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kharch Tracker | खर्च ट्रैकर</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/lucide-static@0.321.0/font/lucide.min.css" rel="stylesheet">
+    <style>
+        .dark-mode { background-color: #0f172a; color: white; }
+        .dark-card { background-color: #1e293b; border: 1px solid #334155; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen transition-all duration-300" id="body">
+
+    <div class="max-w-md mx-auto p-4">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold text-blue-600 flex items-center gap-2">
+                <i class="lucide-wallet"></i> खर्च ट्रैकर
+            </h1>
+            <button onclick="toggleDarkMode()" class="p-2 bg-gray-200 rounded-full dark:bg-gray-700" id="theme-btn">
+                <i class="lucide-moon"></i>
+            </button>
+        </div>
+
+        <!-- Balance Card -->
+        <div class="bg-gradient-to-br from-blue-600 to-blue-800 text-white p-6 rounded-3xl shadow-xl mb-6">
+            <p class="opacity-80 text-sm">कुल शेष (Total Balance)</p>
+            <h2 class="text-4xl font-bold my-1" id="total-balance">₹0</h2>
+            <div class="flex justify-between mt-6 bg-blue-900/30 p-3 rounded-xl text-center">
+                <div>
+                    <p class="text-xs opacity-80 uppercase tracking-wider">आय</p>
+                    <p id="total-income" class="font-bold text-green-300">₹0</p>
+                </div>
+                <div class="w-[1px] bg-blue-400/30"></div>
+                <div>
+                    <p class="text-xs opacity-80 uppercase tracking-wider">खर्च</p>
+                    <p id="total-expense" class="font-bold text-red-300">₹0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Form -->
+        <div class="bg-white p-5 rounded-2xl shadow-sm mb-6 border border-gray-100" id="input-card">
+            <input type="text" id="desc" placeholder="विवरण (उदा: सैलरी, किराया)" class="w-full p-3 mb-3 border rounded-xl bg-gray-50 focus:ring-2 focus:ring-blue-400 outline-none transition-all">
+            <input type="number" id="amt" placeholder="राशि (₹)" class="w-full p-3 mb-4 border rounded-xl bg-gray-50 focus:ring-2 focus:ring-blue-400 outline-none transition-all">
+            
+            <div class="flex gap-3">
+                <button onclick="addTransaction('income')" class="flex-1 bg-green-500 hover:bg-green-600 text-white py-3 rounded-xl font-bold transition-all transform active:scale-95 flex items-center justify-center gap-2">
+                    <i class="lucide-plus-circle"></i> आय
+                </button>
+                <button onclick="addTransaction('expense')" class="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl font-bold transition-all transform active:scale-95 flex items-center justify-center gap-2">
+                    <i class="lucide-minus-circle"></i> खर्च
+                </button>
+            </div>
+        </div>
+
+        <!-- History & PDF -->
+        <div class="flex justify-between items-center mb-4 px-1">
+            <h3 class="font-bold text-gray-700" id="history-title">लेनदेन का इतिहास</h3>
+            <button onclick="exportToPDF()" class="text-blue-600 text-sm font-semibold flex items-center gap-1 bg-blue-50 px-3 py-1 rounded-lg">
+                <i class="lucide-download text-xs"></i> PDF रिपोर्ट
+            </button>
+        </div>
+
+        <!-- Transactions List -->
+        <div id="list" class="space-y-3 pb-10">
+            <!-- Items will appear here -->
+        </div>
+    </div>
+
+    <script>
+        let transactions = JSON.parse(localStorage.getItem('my_expenses')) || [];
+
+        function updateUI() {
+            const list = document.getElementById('list');
+            list.innerHTML = '';
+            let income = 0, expense = 0;
+
+            transactions.forEach((t, i) => {
+                const isIncome = t.type === 'income';
+                if(isIncome) income += t.amt; else expense += t.amt;
+
+                list.innerHTML += `
+                    <div class="bg-white p-4 rounded-2xl flex justify-between items-center shadow-sm border-l-4 ${isIncome ? 'border-green-500' : 'border-red-500'} transaction-item">
+                        <div>
+                            <p class="font-bold text-gray-800" id="t-desc">${t.desc}</p>
+                            <p class="text-[10px] text-gray-400 uppercase tracking-tighter">${t.date}</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-bold ${isIncome ? 'text-green-600' : 'text-red-600'}">
+                                ${isIncome ? '+' : '-'}₹${t.amt}
+                            </span>
+                            <button onclick="deleteTx(${i})" class="text-gray-300 hover:text-red-500">
+                                <i class="lucide-trash-2 w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>`;
+            });
+
+            document.getElementById('total-balance').innerText = `₹${income - expense}`;
+            document.getElementById('total-income').innerText = `₹${income}`;
+            document.getElementById('total-expense').innerText = `₹${expense}`;
+            
+            localStorage.setItem('my_expenses', JSON.stringify(transactions));
+            applyThemeToItems();
+        }
+
+        function addTransaction(type) {
+            const desc = document.getElementById('desc').value;
+            const amt = parseFloat(document.getElementById('amt').value);
+            if(!desc || !amt) return alert('कृपया सही विवरण और राशि भरें');
+            
+            const date = new Date().toLocaleString('hi-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+            transactions.unshift({ desc, amt, type, date });
+            document.getElementById('desc').value = '';
+            document.getElementById('amt').value = '';
+            updateUI();
+        }
+
+        function deleteTx(index) {
+            transactions.splice(index, 1);
+            updateUI();
+        }
+
+        function toggleDarkMode() {
+            const body = document.getElementById('body');
+            const inputCard = document.getElementById('input-card');
+            body.classList.toggle('dark-mode');
+            inputCard.classList.toggle('dark-card');
+            updateUI();
+        }
+
+        function applyThemeToItems() {
+            if(document.getElementById('body').classList.contains('dark-mode')) {
+                document.querySelectorAll('.transaction-item').forEach(el => el.classList.add('dark-card'));
+                document.getElementById('history-title').style.color = 'white';
+            }
+        }
+
+        async function exportToPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFontSize(18);
+            doc.text("Expense Report - Kharch Tracker", 14, 20);
+            
+            const data = transactions.map(t => [t.date, t.desc, t.type === 'income' ? 'Aay' : 'Kharch', `Rs. ${t.amt}`]);
+            
+            doc.autoTable({
+                head: [['Date', 'Description', 'Type', 'Amount']],
+                body: data,
+                startY: 30,
+            });
+            doc.save('Report.pdf');
+        }
+
+        updateUI();
+    </script>
+</body>
+</html>
